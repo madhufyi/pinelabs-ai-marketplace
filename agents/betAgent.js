@@ -43,6 +43,7 @@ async function placeBet({ betId, betLabel, amount }) {
 
   const merchantRef = `BET-${betId}-${Date.now()}`;
 
+  // createOrder now returns redirect_url (hosted checkout) directly
   const order = await pine.createOrder({
     amount:             amount * 100,
     merchant_order_ref: merchantRef,
@@ -54,10 +55,8 @@ async function placeBet({ betId, betLabel, amount }) {
     },
   });
 
-  console.log(`[BetAgent] ✓ Order: ${order.order_id}`);
-  
-  const paymentRes = await pine.payOrder(order.order_id, amount * 100);
-  
+  console.log(`[BetAgent] ✓ Order: ${order.order_id} | Redirect: ${order.redirect_url}`);
+
   budget.spent += amount;
 
   placedBets.push({
@@ -66,21 +65,26 @@ async function placeBet({ betId, betLabel, amount }) {
     potentialWin: +(amount * bet.odds).toFixed(2),
     orderId:      order.order_id,
     merchantRef,
-    redirectUrl:  paymentRes.challenge_url,
+    redirectUrl:  order.redirect_url,
     status:       'PAYMENT_PENDING',
     placedAt:     new Date().toISOString(),
   });
 
   return {
-    ...paymentRes,
-    agent: 'bet', bet_id: betId, bet_label: betLabel,
-    amount_inr: amount, odds: bet.odds,
-    potential_win: +(amount * bet.odds).toFixed(2),
-    merchant_ref: merchantRef,
+    agent:            'bet',
+    bet_id:           betId,
+    bet_label:        betLabel,
+    amount_inr:       amount,
+    odds:             bet.odds,
+    potential_win:    +(amount * bet.odds).toFixed(2),
+    order_id:         order.order_id,
+    merchant_ref:     merchantRef,
     budget_remaining: budget.total - budget.spent,
-    redirect_url: paymentRes.challenge_url,
-    dashboard_url: 'https://dashboardv2.pluralonline.com/login',
-    test_card: '4111 1111 1111 1111 | 12/26 | 123',
+    // ← Send user here to complete payment on Pine Labs hosted page
+    redirect_url:     order.redirect_url,
+    challenge_url:    order.redirect_url,
+    dashboard_url:    'https://dashboardv2.pluralonline.com/login',
+    test_card:        '4111 1111 1111 1111 | 12/26 | 123',
   };
 }
 

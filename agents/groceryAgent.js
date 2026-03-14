@@ -26,6 +26,7 @@ async function createPayment({ items, total }) {
   const merchantRef = `GROC-${Date.now()}`;
   const desc        = items.map(i => i.name).join(', ').substring(0, 50);
 
+  // createOrder now returns redirect_url (hosted checkout) directly
   const order = await pine.createOrder({
     amount:             total * 100,
     merchant_order_ref: merchantRef,
@@ -37,15 +38,17 @@ async function createPayment({ items, total }) {
     },
   });
 
-  console.log(`[GroceryAgent] ✓ Order: ${order.order_id}`);
-  
-  const paymentRes = await pine.payOrder(order.order_id, total * 100);
+  console.log(`[GroceryAgent] ✓ Order: ${order.order_id} | Redirect: ${order.redirect_url}`);
 
   activeOrder = {
-    orderId: order.order_id, merchantRef,
-    token: order.token, redirectUrl: paymentRes.challenge_url,
-    total, items: items.map(i => ({ ...i })),
-    paymentStatus: 'PENDING', createdAt: new Date().toISOString(),
+    orderId:       order.order_id,
+    merchantRef,
+    token:         order.token,
+    redirectUrl:   order.redirect_url,
+    total,
+    items:         items.map(i => ({ ...i })),
+    paymentStatus: 'PENDING',
+    createdAt:     new Date().toISOString(),
   };
   orderHistory.push({ ...activeOrder });
 
@@ -53,12 +56,17 @@ async function createPayment({ items, total }) {
   _progressDelivery();
 
   return {
-    ...paymentRes,
-    agent: 'grocery', items, total_inr: total,
-    merchant_ref: merchantRef, delivery_eta: '2–4 hours',
-    redirect_url: paymentRes.challenge_url,
+    agent:        'grocery',
+    items,
+    total_inr:    total,
+    order_id:     order.order_id,
+    merchant_ref: merchantRef,
+    delivery_eta: '2–4 hours',
+    // ← Send user here to complete payment on Pine Labs hosted page
+    redirect_url:  order.redirect_url,
+    challenge_url: order.redirect_url,
     dashboard_url: 'https://dashboardv2.pluralonline.com/login',
-    test_card: '4111 1111 1111 1111 | 12/26 | 123',
+    test_card:     '4111 1111 1111 1111 | 12/26 | 123',
   };
 }
 
@@ -79,7 +87,10 @@ function updateDeliveryStatus(itemId, status) {
 }
 
 function getAllDeliveryStatus() {
-  return basket.map(i => ({ id: i.id, name: i.name, price: i.price, status: i.status, partner: i.partner, updatedAt: i.updatedAt || null }));
+  return basket.map(i => ({
+    id: i.id, name: i.name, price: i.price,
+    status: i.status, partner: i.partner, updatedAt: i.updatedAt || null,
+  }));
 }
 
 async function refundItem(paymentId, itemId) {

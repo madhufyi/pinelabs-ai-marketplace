@@ -6,9 +6,9 @@
 const pine = require('../shared/pinelabs');
 
 const watchlist = [
-  { id: 's1', symbol: 'ZOMATO', name: 'Zomato Ltd',          sector: 'Food Delivery',  price: 188.50, prevClose: 184.20, targetBuy: 185.0, targetSell: 210.0, weekHigh: 220.0, weekLow: 155.0 },
-  { id: 's2', symbol: 'DMART',  name: 'Avenue Supermarts',   sector: 'Grocery Retail', price: 3645.0, prevClose: 3674.5, targetBuy: 3600,  targetSell: 3900,  weekHigh: 4100,  weekLow: 3200  },
-  { id: 's3', symbol: 'NYKAA',  name: 'FSN E-Commerce',      sector: 'Q-Commerce',     price: 421.20, prevClose: 404.80, targetBuy: 410.0, targetSell: 460.0, weekHigh: 480.0, weekLow: 340.0 },
+  { id: 's1', symbol: 'ZOMATO', name: 'Zomato Ltd',        sector: 'Food Delivery',  price: 188.50, prevClose: 184.20, targetBuy: 185.0, targetSell: 210.0, weekHigh: 220.0, weekLow: 155.0 },
+  { id: 's2', symbol: 'DMART',  name: 'Avenue Supermarts', sector: 'Grocery Retail', price: 3645.0, prevClose: 3674.5, targetBuy: 3600,  targetSell: 3900,  weekHigh: 4100,  weekLow: 3200  },
+  { id: 's3', symbol: 'NYKAA',  name: 'FSN E-Commerce',    sector: 'Q-Commerce',     price: 421.20, prevClose: 404.80, targetBuy: 410.0, targetSell: 460.0, weekHigh: 480.0, weekLow: 340.0 },
 ];
 
 const portfolio = [];
@@ -67,13 +67,14 @@ async function placeOrder({ stockId, symbol, amount, currentPrice }) {
   if (budget.spent + amount > budget.total)
     throw new Error(`Invest budget exhausted. Remaining: ₹${budget.total - budget.spent}`);
 
-  const stock     = watchlist.find(s => s.id === stockId || s.symbol === symbol);
+  const stock = watchlist.find(s => s.id === stockId || s.symbol === symbol);
   if (!stock) throw new Error(`${symbol} not in watchlist`);
 
   const livePrice   = stock.price;
   const approxQty   = +(amount / livePrice).toFixed(4);
   const merchantRef = `STK-${symbol}-${Date.now()}`;
 
+  // createOrder now returns redirect_url (hosted checkout) directly
   const order = await pine.createOrder({
     amount:             amount * 100,
     merchant_order_ref: merchantRef,
@@ -85,37 +86,46 @@ async function placeOrder({ stockId, symbol, amount, currentPrice }) {
     },
   });
 
-  const paymentRes = await pine.payOrder(order.order_id, amount * 100);
-
-  console.log(`[StockAgent] ✓ Order: ${order.order_id} (~${approxQty} units of ${symbol})`);
+  console.log(`[StockAgent] ✓ Order: ${order.order_id} (~${approxQty} units of ${symbol}) | Redirect: ${order.redirect_url}`);
   budget.spent += amount;
 
   portfolio.push({
     symbol, name: stock.name, amount, approxQty,
-    buyPrice:     livePrice, targetSell: stock.targetSell,
-    orderId:      order.order_id, merchantRef,
-    redirectUrl:  paymentRes.challenge_url,
-    paymentStatus:'PENDING', orderType: 'DELIVERY (CNC)',
-    exchange:     'NSE', placedAt: new Date().toISOString(),
+    buyPrice:      livePrice,
+    targetSell:    stock.targetSell,
+    orderId:       order.order_id,
+    merchantRef,
+    redirectUrl:   order.redirect_url,
+    paymentStatus: 'PENDING',
+    orderType:     'DELIVERY (CNC)',
+    exchange:      'NSE',
+    placedAt:      new Date().toISOString(),
   });
 
   return {
-    ...paymentRes,
-    agent: 'stock', symbol, name: stock.name,
-    amount_inr: amount, approx_qty: approxQty,
-    buy_price: livePrice, target_sell: stock.targetSell,
-    order_type: 'DELIVERY (CNC)', merchant_ref: merchantRef,
-    redirect_url: paymentRes.challenge_url,
+    agent:            'stock',
+    symbol,
+    name:             stock.name,
+    amount_inr:       amount,
+    approx_qty:       approxQty,
+    buy_price:        livePrice,
+    target_sell:      stock.targetSell,
+    order_type:       'DELIVERY (CNC)',
+    order_id:         order.order_id,
+    merchant_ref:     merchantRef,
     budget_remaining: budget.total - budget.spent,
-    dashboard_url: 'https://dashboardv2.pluralonline.com/login',
-    test_card: '4111 1111 1111 1111 | 12/26 | 123',
+    // ← Send user here to complete payment on Pine Labs hosted page
+    redirect_url:     order.redirect_url,
+    challenge_url:    order.redirect_url,
+    dashboard_url:    'https://dashboardv2.pluralonline.com/login',
+    test_card:        '4111 1111 1111 1111 | 12/26 | 123',
   };
 }
 
 async function getOrderStatus(orderId) {
-  const data = await pine.getOrder(orderId);
+  const data  = await pine.getOrder(orderId);
   const order = data?.data ? data.data : data;
-  const inv  = portfolio.find(i => i.orderId === orderId);
+  const inv   = portfolio.find(i => i.orderId === orderId);
   if (inv && order?.status) { inv.paymentStatus = order.status; inv.updatedAt = new Date().toISOString(); }
   return order;
 }
@@ -123,11 +133,15 @@ async function getOrderStatus(orderId) {
 function addToWatchlist({ symbol, name, sector, price, targetBuy, targetSell }) {
   if (watchlist.find(s => s.symbol === symbol)) throw new Error(`${symbol} already in watchlist`);
   const s = {
-    id: `s${watchlist.length + 1}`, symbol, name,
-    sector: sector || 'General', price: price || 0, prevClose: price || 0,
-    targetBuy:   targetBuy  || price * 0.97,
-    targetSell:  targetSell || price * 1.10,
-    weekHigh:    price * 1.15, weekLow: price * 0.85,
+    id:         `s${watchlist.length + 1}`,
+    symbol, name,
+    sector:     sector || 'General',
+    price:      price  || 0,
+    prevClose:  price  || 0,
+    targetBuy:  targetBuy  || price * 0.97,
+    targetSell: targetSell || price * 1.10,
+    weekHigh:   price * 1.15,
+    weekLow:    price * 0.85,
   };
   watchlist.push(s);
   return s;

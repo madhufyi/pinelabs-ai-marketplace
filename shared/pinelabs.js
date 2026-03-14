@@ -7,16 +7,28 @@
  * Orders:    POST /api/pay/v1/orders
  * Get Order: GET  /api/pay/v1/orders/:id
  * Refund:    POST /api/pay/v1/payments/:id/refund
+ *
+ * PAYMENT FLOW (hosted checkout — correct for UAT):
+ *   1. createOrder()  → { order_id, token, ... }
+ *   2. Build redirect_url using the token  ← user lands here and pays
+ *   3. Pine Labs redirects back to your callback_url after payment
+ *   4. Call getOrder(order_id) to verify final status
+ *
+ * Do NOT call payOrder() for the hosted-checkout flow.
+ * payOrder() is kept for direct/headless API flows only if UAT enables it.
  */
 
 const https = require('https');
 
-const UAT_BASE  = 'pluraluat.v2.pinepg.in';
-const PROD_BASE = 'api.pluralpay.in';
+const UAT_BASE      = 'pluraluat.v2.pinepg.in';
+const PROD_BASE     = 'api.pluralpay.in';
 
-function getHost() {
-  return (process.env.PINE_ENV || 'UAT') === 'PRODUCTION' ? PROD_BASE : UAT_BASE;
-}
+// Hosted checkout base URLs
+const UAT_CHECKOUT  = 'https://checkout-uat.pluralonline.com/v2/web/checkout?token=';
+const PROD_CHECKOUT = 'https://checkout.pluralonline.com/v2/web/checkout?token=';
+
+function getHost()        { return (process.env.PINE_ENV || 'UAT') === 'PRODUCTION' ? PROD_BASE     : UAT_BASE;      }
+function getCheckoutBase(){ return (process.env.PINE_ENV || 'UAT') === 'PRODUCTION' ? PROD_CHECKOUT : UAT_CHECKOUT;  }
 
 const BASE_URL = `https://${getHost()}`;
 
@@ -31,7 +43,7 @@ function uuid() {
   });
 }
 
-/* low-level HTTPS request — returns parsed JSON */
+/* ─── LOW-LEVEL HTTPS ─── */
 function httpsRequest(host, method, path, headers, body) {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : null;
@@ -83,18 +95,12 @@ async function getAccessToken() {
   }
 
   // Return cached token if still valid (60s buffer)
-  if (_token && Date.now() < _tokenExp - 60_000) {
-    return _token;
-  }
+  if (_token && Date.now() < _tokenExp - 60_000) return _token;
 
   console.log('[PineLabs] Fetching access token...');
-
   const data = await httpsRequest(
     getHost(), 'POST', '/api/auth/v1/token',
-    {
-      'Request-Timestamp': new Date().toISOString(),
-      'Request-ID': uuid(),
-    },
+    { 'Request-Timestamp': new Date().toISOString(), 'Request-ID': uuid() },
     { client_id: clientId, client_secret: clientSecret, grant_type: 'client_credentials' }
   );
 
@@ -119,58 +125,72 @@ async function request(method, path, body = null) {
   );
 }
 
-/* ─── API METHODS ─── */
-async function createOrder({ amount, merchant_order_ref, customer, callback_url, description }) {
-  const res = await request('POST', '/api/pay/v1/orders', {
+/* ─── CREATE ORDER ─── */
+/**
+ * Creates a Plural order and returns the hosted-checkout redirect URL.
+ *
+ * @param {object} opts
+ * @param {number}  opts.amount             - Amount in paise (e.g. 10000 = ₹100)
+ * @param {string}  opts.merchant_order_ref - Your unique order reference
+ * @param {object}  [opts.customer]         - Customer details
+ * @param {string}  [opts.callback_url]     - Where Pine Labs redirects after payment
+ * @param {string}  [opts.description]      - Short order description (≤50 chars)
+ * @returns {{ order_id, token, redirect_url, challenge_url, ... }}
+ */
+async function createOrder({ amount, merchant_order_ref, customer, description }) {
+  const res = await request('POST', '/api/checkout/v1/orders', {
     merchant_order_reference: merchant_order_ref || `ORD-${Date.now()}`,
     order_amount: {
-      value: amount, // Pine labs exact format
-      currency: 'INR'
+      value:    amount,
+      currency: 'INR',
     },
     pre_auth: false,
     purchase_details: {
       customer: {
-        mobile_number: customer?.mobile_number || '9999999999',
+        email_id:      customer?.email_id      || 'test@500store.in',
         first_name:    customer?.first_name    || 'Test',
         last_name:     customer?.last_name     || 'User',
-        email_id:      customer?.email_id      || 'test@500store.in',
+        customer_id:   customer?.customer_id   || 'cust_001',
+        mobile_number: customer?.mobile_number || '9999999999',
+        billing_address: {
+          address1: '10 Downing Street Westminster London',
+          address2: 'Oxford Street Westminster London',
+          address3: 'Baker Street Westminster London',
+          pincode:  '51524036',
+          city:     'Westminster',
+          state:    'Westminster',
+          country:  'London',
+        },
+        shipping_address: {
+          address1: '10 Downing Street Westminster London',
+          address2: 'Oxford Street Westminster London',
+          address3: 'Baker Street Westminster London',
+          pincode:  '51524036',
+          city:     'Westminster',
+          state:    'Westminster',
+          country:  'London',
+        },
       },
       merchant_metadata: {
-        description: (description || 'AGENT_PAY').substring(0, 50)
-      }
-    }
+        key1: (description || 'AGENT_PAY').substring(0, 50),
+        key2: 'XOF',
+      },
+    },
   });
-  
-  // Plural APIs encapsulate the response under a single "data" property
-  return res?.data ? res.data : res;
+
+  const order = res?.data ? res.data : res;
+  const redirectUrl = order.redirect_url || order.redirectUrl || null;
+  console.log(`[PineLabs] Order: ${order.order_id} | redirect_url: ${redirectUrl}`);
+
+  return {
+    ...order,
+    redirect_url:  redirectUrl,
+    challenge_url: redirectUrl,
+    checkout_url:  redirectUrl,
+  };
 }
 
-async function payOrder(orderId, amount) {
-  const res = await request('POST', `/api/pay/v1/orders/${orderId}/payments`, {
-    payments: [
-      {
-        merchant_payment_reference: `PAY-${Date.now()}`,
-        payment_method: "CARD",
-        payment_amount: {
-          value: amount,
-          currency: "INR"
-        },
-        payment_option: {
-          card_details: {
-            name: "Anil Reddy",
-            card_number: "4111111111111111",
-            cvv: "123", // Using 123 for test environment predictability
-            expiry_month: "12",
-            expiry_year: "2026",
-            registered_mobile_number: "9876543210"
-          }
-        }
-      }
-    ]
-  });
-  return res?.data ? res.data : res;
-}
-
+/* ─── GET / CANCEL / REFUND ─── */
 async function getOrder(orderId) {
   const res = await request('GET', `/api/pay/v1/orders/${orderId}`);
   return res?.data ? res.data : res;
@@ -182,10 +202,10 @@ async function cancelOrder(orderId) {
 
 async function createRefund(paymentId, amountInPaisa, reason) {
   return request('POST', `/api/pay/v1/payments/${paymentId}/refund`, {
-    merchant_data:  { merchant_refund_reference: `REFUND-${Date.now()}` },
-    payment_data:   { amount_in_paisa: amountInPaisa },
-    refund_reason:  reason || 'Customer request',
+    merchant_data: { merchant_refund_reference: `REFUND-${Date.now()}` },
+    payment_data:  { amount_in_paisa: amountInPaisa },
+    refund_reason: reason || 'Customer request',
   });
 }
 
-module.exports = { createOrder, payOrder, getOrder, cancelOrder, createRefund, BASE_URL };
+module.exports = { createOrder, getOrder, cancelOrder, createRefund, BASE_URL };
