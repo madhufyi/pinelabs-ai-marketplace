@@ -15,55 +15,142 @@
 /* ══════════════════════════════════════════
    STATE
 ══════════════════════════════════════════ */
+const STORAGE_KEY = 'rupee500_orders_v1';
+
 const state = {
-  totalBudget:  500,
-  betSpent:     0,
-  groceryPaid:  false,
-  stockSpent:   0,
-  selectedBet:  null,
+  totalBudget:   500,
+  betSpent:      0,
+  groceryPaid:   false,
+  stockSpent:    0,
+  selectedBet:   null,
   selectedStock: null,
-  orders:       [],          // Pine Labs UAT order records
-  betTimers:    { b1: 300, b2: 300, b3: 300 },
+  orders:        [],          // Pine Labs UAT order records — persisted to localStorage
+  betTimers:     { b1: 300, b2: 300, b3: 300 },
+  activeFilter:  'all',
 };
+
+/* ── localStorage helpers ── */
+function saveOrders() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.orders)); } catch (_) {}
+}
+
+function loadOrders() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) state.orders = JSON.parse(raw);
+  } catch (_) { state.orders = []; }
+}
+
+function clearOrders() {
+  state.orders = [];
+  saveOrders();
+  renderOrderHistory();
+  showToast('Transaction history cleared', 'warn');
+}
 
 /* ══════════════════════════════════════════
    INIT
 ══════════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', () => {
+  loadOrders();
+  restoreSpendFromOrders();   // rebuild betSpent/stockSpent/groceryPaid from saved orders
   updateBudgetUI();
+  renderOrderHistory();
   startBetCountdown();
-  connectStockStream();   // SSE — real-time prices from backend
-  checkPaymentReturn();   // handle redirect back from Pine Labs
+  connectStockStream();        // SSE — real-time prices from backend
+  checkPaymentReturn();        // handle redirect back from Pine Labs
+  verifyPendingOrders();       // re-check any PAYMENT_PENDING orders in background
 });
+
+/* Rebuild spend state from persisted orders on page reload */
+function restoreSpendFromOrders() {
+  state.betSpent    = 0;
+  state.stockSpent  = 0;
+  state.groceryPaid = false;
+
+  state.orders.forEach(o => {
+    // Only count orders that are not failed/cancelled
+    const failed = o.payment_status === 'FAILED' || o.payment_status === 'CANCELLED';
+    if (failed) return;
+
+    if (o.agent === 'bet')     state.betSpent    += (o.amount_inr || 0);
+    if (o.agent === 'stock')   state.stockSpent  += (o.amount_inr || 0);
+    if (o.agent === 'grocery') state.groceryPaid  = true;
+  });
+}
+
+/* Silently re-verify any orders still marked PAYMENT_PENDING */
+async function verifyPendingOrders() {
+  const pending = state.orders.filter(o =>
+    !o.payment_status || o.payment_status === 'PAYMENT_PENDING' || o.payment_status === 'PENDING'
+  );
+  if (pending.length === 0) return;
+
+  for (const order of pending) {
+    if (!order.order_id) continue;
+    try {
+      const res = await fetch(`/api/order/${order.order_id}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const status = data?.order?.status || data?.status;
+      if (status) updateOrderStatus(order.order_id, status);
+    } catch (_) {}
+    await new Promise(r => setTimeout(r, 400)); // stagger requests
+  }
+}
 
 /* ══════════════════════════════════════════
    PAYMENT CALLBACK — runs on page load if
    Pine Labs redirected back to /?payment=...
 ══════════════════════════════════════════ */
 async function checkPaymentReturn() {
-  const params   = new URLSearchParams(window.location.search);
-  const payment  = params.get('payment');
-  const orderId  = params.get('order');
-  const ref      = params.get('ref');
+  const params  = new URLSearchParams(window.location.search);
+  const payment = params.get('payment');
+  const orderId = params.get('order');
 
   if (payment && orderId) {
-    const ok = payment === 'received' || payment === 'success';
+    const ok = payment === 'received' || payment === 'success' || payment === 'CHARGED';
     showToast(
-      `Payment ${payment.toUpperCase()} · Order: ${orderId.substring(0, 18)}...`,
+      `Payment ${payment.toUpperCase()} · ${orderId.substring(0, 20)}...`,
       ok ? 'ok' : 'warn'
     );
 
-    // Try to refresh the order record from backend (updates agent state)
+    // Verify with backend and update the existing order record status
     try {
       const res = await fetch(`/api/order/${orderId}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.order) recordOrder({ ...data.order, agent: data.agent });
+        const status = data?.order?.status || data?.status || (ok ? 'CHARGED' : 'FAILED');
+        // If this order is already in our list, update its status
+        const existing = state.orders.find(o => o.order_id === orderId);
+        if (existing) {
+          updateOrderStatus(orderId, status);
+        } else if (data.order) {
+          // New order record arriving via callback
+          recordOrder({ ...data.order, agent: data.agent, payment_status: status });
+        }
       }
-    } catch (_) { /* ignore */ }
+    } catch (_) {}
 
-    // Clean URL
+    // Clean URL so reload doesn't re-fire
     window.history.replaceState({}, '', '/');
+  }
+}
+
+/* Update the status of a saved order and re-render */
+function updateOrderStatus(orderId, newStatus) {
+  const order = state.orders.find(o => o.order_id === orderId);
+  if (!order) return;
+  const prev = order.payment_status;
+  order.payment_status = newStatus;
+  // Remove redirect_url once paid — no point showing PAY button again
+  if (newStatus === 'CHARGED' || newStatus === 'SUCCESS' || newStatus === 'COMPLETED') {
+    order.redirect_url  = null;
+    order.challenge_url = null;
+  }
+  if (prev !== newStatus) {
+    saveOrders();
+    renderOrderHistory();
   }
 }
 
@@ -120,33 +207,115 @@ function showToast(msg, type = 'ok') {
    ORDER HISTORY
 ══════════════════════════════════════════ */
 function recordOrder(order) {
-  state.orders.unshift(order);
+  // Don't duplicate — if order_id already exists, just update
+  const existingIdx = state.orders.findIndex(o => o.order_id === order.order_id);
+  if (existingIdx !== -1) {
+    state.orders[existingIdx] = { ...state.orders[existingIdx], ...order };
+  } else {
+    // Ensure initial status
+    if (!order.payment_status) order.payment_status = 'PAYMENT_PENDING';
+    state.orders.unshift(order);
+  }
+  saveOrders();
   renderOrderHistory();
 }
 
 function renderOrderHistory() {
   const panel = document.getElementById('order-history');
   if (!panel) return;
+
+  const filtered = state.activeFilter === 'all'
+    ? state.orders
+    : state.orders.filter(o => o.agent === state.activeFilter);
+
   if (state.orders.length === 0) {
-    panel.innerHTML = '<div style="font-size:10px;color:var(--sub);font-family:var(--mono);padding:6px 0">No transactions yet.</div>';
+    panel.innerHTML = '<div class="txn-empty">No transactions yet — place a bet, grocery order, or investment above.</div>';
     return;
   }
-  panel.innerHTML = state.orders.map(o => `
-    <div class="order-row">
+  if (filtered.length === 0) {
+    panel.innerHTML = `<div class="txn-empty">No ${state.activeFilter} transactions yet.</div>`;
+    return;
+  }
+
+  panel.innerHTML = filtered.map(o => {
+    const amt    = o.amount_inr || o.total_inr || '—';
+    const status = o.payment_status || 'PAYMENT_PENDING';
+    const label  = o.bet_label || o.name || o.symbol
+                   || (o.agent === 'grocery' ? 'Daily Basket' : '');
+
+    // Badge styling
+    const statusClass = {
+      'CHARGED': 'status-success', 'SUCCESS': 'status-success',
+      'COMPLETED': 'status-success', 'AUTHORIZED': 'status-success',
+      'PAYMENT_PENDING': 'status-pending', 'PENDING': 'status-pending', 'CREATED': 'status-pending',
+      'FAILED': 'status-failed', 'CANCELLED': 'status-failed', 'CANCEL': 'status-failed',
+    }[status] || 'status-checking';
+
+    const statusLabel = {
+      'CHARGED': '✓ PAID', 'SUCCESS': '✓ PAID', 'COMPLETED': '✓ PAID',
+      'AUTHORIZED': '✓ AUTH', 'PAYMENT_PENDING': '⏳ PENDING', 'PENDING': '⏳ PENDING',
+      'CREATED': '⏳ PENDING', 'FAILED': '✗ FAILED', 'CANCELLED': '✗ CANCELLED',
+    }[status] || status;
+
+    const payBtn = o.redirect_url
+      ? `<a class="order-link" href="${o.redirect_url}" target="_blank">PAY →</a>`
+      : '';
+
+    const ts = o.created_at
+      ? new Date(o.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})
+      : '';
+
+    return `
+    <div class="order-row" data-agent="${o.agent}" data-order-id="${o.order_id}">
       <div class="order-left">
-        <span class="order-agent ${o.agent}">${o.agent.toUpperCase()}</span>
-        <span class="order-id" title="${o.order_id}">${o.order_id}</span>
+        <span class="order-agent ${o.agent}">${(o.agent||'?').toUpperCase()}</span>
+        <div class="order-meta">
+          ${label ? `<span class="order-label" title="${label}">${label}</span>` : ''}
+          <span class="order-id" title="${o.order_id}">${o.order_id}${ts ? ' · '+ts : ''}</span>
+        </div>
       </div>
       <div class="order-right">
-        <span class="order-amt">₹${o.amount_inr || o.total_inr || '—'}</span>
-        ${o.redirect_url
-          ? `<a class="order-link" href="${o.redirect_url}" target="_blank">PAY →</a>`
-          : '<span class="order-link" style="opacity:0.4">PAID</span>'
-        }
-        <a class="order-link dash" href="https://dashboardv2.pluralonline.com/login" target="_blank">DASHBOARD</a>
+        <span class="order-amt">₹${amt}</span>
+        <span class="order-status ${statusClass}">${statusLabel}</span>
+        ${payBtn}
+        <button class="order-refresh" title="Refresh status" onclick="refreshOrderStatus('${o.order_id}', this)">↻</button>
+        <a class="order-link dash" href="https://dashboardv2.pluralonline.com/login" target="_blank">DASH</a>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+
+  // Add clear button if there are orders
+  const clearRow = document.createElement('div');
+  clearRow.style.cssText = 'text-align:right;padding:8px 0 2px;border-top:1px solid var(--border);margin-top:4px';
+  clearRow.innerHTML = `<button onclick="clearOrders()" style="font-family:var(--mono);font-size:9px;color:var(--sub);background:none;border:none;cursor:pointer;padding:2px 4px;opacity:0.6" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.6">clear history</button>`;
+  panel.appendChild(clearRow);
+}
+
+/* Filter tabs */
+function filterOrders(filter, btn) {
+  state.activeFilter = filter;
+  document.querySelectorAll('.txn-filter').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderOrderHistory();
+}
+
+/* Refresh a single order status from Pine Labs */
+async function refreshOrderStatus(orderId, btn) {
+  if (btn) { btn.textContent = '...'; btn.disabled = true; }
+  try {
+    const res = await fetch(`/api/order/${orderId}`);
+    if (!res.ok) throw new Error('fetch failed');
+    const data = await res.json();
+    const status = data?.order?.status || data?.status;
+    if (status) {
+      updateOrderStatus(orderId, status);
+      showToast(`${orderId.slice(0,16)}… → ${status}`, status.includes('CHARGED') || status.includes('SUCCESS') ? 'ok' : 'warn');
+    }
+  } catch (_) {
+    showToast('Could not fetch status', 'warn');
+  } finally {
+    if (btn) { btn.textContent = '↻'; btn.disabled = false; }
+  }
 }
 
 /* ══════════════════════════════════════════
@@ -206,7 +375,7 @@ async function placeBet() {
     recordOrder({ ...result, amount_inr: amt });
 
     log('bet-log', `✓ Order: ${result.order_id}`, 'ok');
-    log('bet-log', `→ Test card: 4111 1111 1111 1111`);
+    log('bet-log', `→ UPI: success@upi  |  Card: 4012 0010 3714 3112`);
 
     document.getElementById('bet-status').textContent = '● LIVE';
     document.querySelector(`[data-id="${state.selectedBet}"]`).classList.remove('selected');

@@ -16,8 +16,7 @@
   <div class="test-banner">
     <span class="test-badge">UAT</span>
     Pine Labs Test Environment &nbsp;·&nbsp;
-    Test card: <strong>4111 1111 1111 1111</strong> &nbsp;|&nbsp;
-    Exp: <strong>12/26</strong> &nbsp;|&nbsp; CVV: <strong>123</strong>
+    UPI: <strong>success@upi</strong> &nbsp;·&nbsp; Card: <strong>4012 0010 3714 3112</strong> | <strong>12/26</strong> | <strong>123</strong>
     &nbsp;·&nbsp;
     <a href="https://dashboardv2.pluralonline.com/login" target="_blank">View live transactions →</a>
   </div>
@@ -228,11 +227,17 @@
   <!-- TRANSACTION HISTORY -->
   <div class="grid-label" style="margin-top:4px">
     PINE LABS UAT TRANSACTIONS
-    <a href="https://dashboardv2.pluralonline.com/login" target="_blank" class="dash-link">View dashboard →</a>
+    <div class="txn-filters">
+      <button class="txn-filter active" data-filter="all" onclick="filterOrders('all',this)">ALL</button>
+      <button class="txn-filter" data-filter="bet" onclick="filterOrders('bet',this)">BET</button>
+      <button class="txn-filter" data-filter="grocery" onclick="filterOrders('grocery',this)">GROCERY</button>
+      <button class="txn-filter" data-filter="stock" onclick="filterOrders('stock',this)">STOCK</button>
+    </div>
+    <a href="https://dashboardv2.pluralonline.com/login" target="_blank" class="dash-link">Dashboard →</a>
   </div>
   <div class="txn-panel">
     <div id="order-history">
-      <div style="font-size:10px;color:var(--sub);font-family:var(--mono);padding:6px 0">
+      <div class="txn-empty">
         No transactions yet — place a bet, grocery order, or investment above.
       </div>
     </div>
@@ -241,7 +246,7 @@
   <!-- FOOTER -->
   <footer class="platform-footer">
     <span class="pine-badge" style="font-size:9px">PINE LABS UAT</span>
-    POST https://pluraluat.v2.pinepg.in/api/pay/v1/orders · Bearer token auth · Real transactions
+    POST https://pluraluat.v2.pinepg.in/api/checkout/v1/orders · Bearer token auth · Real transactions
   </footer>
 
 </div>
