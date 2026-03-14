@@ -121,25 +121,28 @@ async function request(method, path, body = null) {
 
 /* ─── API METHODS ─── */
 async function createOrder({ amount, merchant_order_ref, customer, callback_url, description }) {
-  return request('POST', '/api/pay/v1/orders', {
-    merchant_data: {
-      merchant_order_reference:  merchant_order_ref || `ORD-${Date.now()}`,
-      merchant_transaction_type: 'SALE',
+  const res = await request('POST', '/api/pay/v1/orders', {
+    merchant_order_reference: merchant_order_ref || `ORD-${Date.now()}`,
+    order_amount: {
+      value: amount, // Pine labs exact format
+      currency: 'INR'
     },
-    payment_data:   { amount_in_paisa: amount },
-    product_details: [{
-      product_code:   (description || 'AGENT_PAY').substring(0, 50),
-      product_amount: amount,
-    }],
-    customer_data: {
-      country_code:  '91',
-      mobile_number: customer?.mobile_number || '9999999999',
-      first_name:    customer?.first_name    || 'Test',
-      last_name:     customer?.last_name     || 'User',
-      email_id:      customer?.email_id      || 'test@500store.in',
-    },
-    callback_url: callback_url || process.env.CALLBACK_URL || 'http://localhost:3000/payment/callback',
+    pre_auth: false,
+    purchase_details: {
+      customer: {
+        mobile_number: customer?.mobile_number || '9999999999',
+        first_name:    customer?.first_name    || 'Test',
+        last_name:     customer?.last_name     || 'User',
+        email_id:      customer?.email_id      || 'test@500store.in',
+      },
+      merchant_metadata: {
+        description: (description || 'AGENT_PAY').substring(0, 50)
+      }
+    }
   });
+  
+  // Plural APIs encapsulate the response under a single "data" property
+  return res?.data ? res.data : res;
 }
 
 async function getOrder(orderId) {
