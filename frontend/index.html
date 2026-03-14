@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>₹500 Store — Personal AI Agent Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="platform">
+
+  <!-- UAT BANNER -->
+  <div class="test-banner">
+    <span class="test-badge">UAT</span>
+    Pine Labs Test Environment &nbsp;·&nbsp;
+    Test card: <strong>4111 1111 1111 1111</strong> &nbsp;|&nbsp;
+    Exp: <strong>12/26</strong> &nbsp;|&nbsp; CVV: <strong>123</strong>
+    &nbsp;·&nbsp;
+    <a href="https://dashboardv2.pluralonline.com/login" target="_blank">View live transactions →</a>
+  </div>
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-left">
+      <div class="pine-badge">PINE LABS</div>
+      <div class="header-title">₹500 <span>Store.</span></div>
+      <div class="tagline">Personal AI Agent Platform</div>
+    </div>
+    <div class="wallet-block">
+      <div>
+        <div class="wallet-label">WALLET</div>
+        <div class="wallet-amount" id="wallet-display">₹500</div>
+      </div>
+      <div class="wallet-split">
+        <div class="split-item"><div class="split-dot" style="background:#D97706"></div><span>Bet ₹<span id="sp-bet">0</span></span></div>
+        <div class="split-item"><div class="split-dot" style="background:#059669"></div><span>Grocery ₹<span id="sp-groc">0</span></span></div>
+        <div class="split-item"><div class="split-dot" style="background:#7C3AED"></div><span>Invest ₹<span id="sp-inv">0</span></span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- BUDGET BAR -->
+  <div class="budget-bar">
+    <div class="budget-top">
+      <div class="budget-title">SPLIT ALLOCATION — ₹500 BUDGET</div>
+      <div class="budget-remain">₹<span id="remain">500</span> remaining</div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+    <div class="budget-segments">
+      <div class="seg"><div class="seg-dot" style="background:#D97706"></div>Bets ≤₹100</div>
+      <div class="seg"><div class="seg-dot" style="background:#059669"></div>Grocery ₹330</div>
+      <div class="seg"><div class="seg-dot" style="background:#7C3AED"></div>Stocks ≤₹200</div>
+    </div>
+  </div>
+
+  <div class="grid-label">ACTIVE AGENTS</div>
+
+  <div class="agent-grid" id="agent-grid">
+
+    <!-- ───── AGENT 1: NEWS BET ───── -->
+    <div class="agent-card" id="card-bet">
+      <div class="card-header">
+        <div class="card-header-left">
+          <div class="agent-icon icon-bet">🎲</div>
+          <div>
+            <div class="agent-name">News Bet Agent</div>
+            <div class="agent-desc">Live bets on news headlines · refreshes every 5min</div>
+          </div>
+        </div>
+        <div class="status-pill pill-live" id="bet-status">● LIVE</div>
+      </div>
+      <div class="card-body">
+        <div id="bet-list">
+          <div class="bet-item" data-id="b1" onclick="selectBet('b1')">
+            <div class="bet-q">Will RBI cut interest rates this week?</div>
+            <div class="bet-meta">
+              <div class="bet-odds">2.4x</div>
+              <div class="bet-timer" id="t-b1">05:00</div>
+            </div>
+          </div>
+          <div class="bet-item" data-id="b2" onclick="selectBet('b2')">
+            <div class="bet-q">Nifty 50 closes above 22,500 today?</div>
+            <div class="bet-meta">
+              <div class="bet-odds">1.8x</div>
+              <div class="bet-timer" id="t-b2">05:00</div>
+            </div>
+          </div>
+          <div class="bet-item" data-id="b3" onclick="selectBet('b3')">
+            <div class="bet-q">Sensex drops more than 1% by close?</div>
+            <div class="bet-meta">
+              <div class="bet-odds">3.1x</div>
+              <div class="bet-timer" id="t-b3">05:00</div>
+            </div>
+          </div>
+        </div>
+        <div class="bet-action-row">
+          <input class="agent-input" id="bet-amount" type="number" placeholder="₹ stake (10–100)" min="10" max="100" value="20">
+          <button class="btn-primary" onclick="placeBet()">Place Bet →</button>
+        </div>
+        <div class="agent-log" id="bet-log">
+          <span class="log-line log-ok">✓ Agent started — 3 bets loaded</span>
+          <span class="log-line">→ Hits Pine Labs UAT on stake</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───── AGENT 2: GROCERY PAY ───── -->
+    <div class="agent-card" id="card-grocery">
+      <div class="card-header">
+        <div class="card-header-left">
+          <div class="agent-icon icon-grocery">🛒</div>
+          <div>
+            <div class="agent-name">Grocery Pay Agent</div>
+            <div class="agent-desc">Daily basket · Pine Labs hosted checkout</div>
+          </div>
+        </div>
+        <div class="status-pill pill-running" id="groc-status">● ACTIVE</div>
+      </div>
+      <div class="card-body">
+        <div class="grocery-list" id="grocery-list">
+          <div class="grocery-item">
+            <div class="g-name">Toor Dal 1kg</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="g-price">₹89</div>
+              <div class="g-status g-delivered" id="s-item1">DELIVERED</div>
+            </div>
+          </div>
+          <div class="grocery-item">
+            <div class="g-name">Amul Milk 2L</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="g-price">₹62</div>
+              <div class="g-status g-transit" id="s-item2">IN TRANSIT</div>
+            </div>
+          </div>
+          <div class="grocery-item">
+            <div class="g-name">Onions 2kg</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="g-price">₹44</div>
+              <div class="g-status g-pending" id="s-item3">PENDING</div>
+            </div>
+          </div>
+          <div class="grocery-item">
+            <div class="g-name">Sunflower Oil 1L</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="g-price">₹135</div>
+              <div class="g-status g-pending" id="s-item4">PENDING</div>
+            </div>
+          </div>
+        </div>
+        <div class="pay-row">
+          <div>
+            <div class="pay-label">TOTAL DUE</div>
+            <div class="pay-total">₹330</div>
+          </div>
+          <div>
+            <button class="btn-pay" id="pay-btn" onclick="payGrocery()">Pay via Pine Labs</button>
+            <div class="pine-logo">Powered by Pine Labs · UAT</div>
+          </div>
+        </div>
+        <div class="agent-log" id="groc-log">
+          <span class="log-line">→ Ready to call Pine Labs UAT</span>
+          <span class="log-line log-ok">✓ Toor Dal already delivered</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───── AGENT 3: STOCK INVEST ───── -->
+    <div class="agent-card" id="card-stock">
+      <div class="card-header">
+        <div class="card-header-left">
+          <div class="agent-icon icon-stock">📈</div>
+          <div>
+            <div class="agent-name">Stock Invest Agent</div>
+            <div class="agent-desc">Delivery-mode (CNC) · NSE stocks · live prices</div>
+          </div>
+        </div>
+        <div class="status-pill pill-alert" id="stock-status">● WATCHING</div>
+      </div>
+      <div class="card-body">
+        <div id="stock-list">
+          <div class="stock-ticker" data-id="s1" data-symbol="ZOMATO" onclick="selectStock('s1')">
+            <div><div class="s-symbol">ZOMATO</div><div class="s-name">Zomato Ltd · Food Delivery</div></div>
+            <div style="text-align:right">
+              <div class="s-price" id="p-s1">₹188.50</div>
+              <div class="s-change up" id="c-s1">+2.3%</div>
+            </div>
+          </div>
+          <div class="stock-ticker" data-id="s2" data-symbol="DMART" onclick="selectStock('s2')">
+            <div><div class="s-symbol">DMART</div><div class="s-name">Avenue Supermarts · Grocery</div></div>
+            <div style="text-align:right">
+              <div class="s-price" id="p-s2">₹3,645</div>
+              <div class="s-change down" id="c-s2">-0.8%</div>
+            </div>
+          </div>
+          <div class="stock-ticker" data-id="s3" data-symbol="NYKAA" onclick="selectStock('s3')">
+            <div><div class="s-symbol">NYKAA</div><div class="s-name">FSN E-Commerce · Q-Commerce</div></div>
+            <div style="text-align:right">
+              <div class="s-price" id="p-s3">₹421.20</div>
+              <div class="s-change up" id="c-s3">+4.1%</div>
+            </div>
+          </div>
+        </div>
+        <div class="invest-row">
+          <input class="agent-input" id="invest-amount" type="number" placeholder="₹ invest (50–200)" min="50" max="200" value="100">
+          <button class="btn-invest" onclick="placeInvestment()">Invest →</button>
+        </div>
+        <div class="agent-log" id="stock-log">
+          <span class="log-line">→ Watching 3 delivery stocks via SSE</span>
+          <span class="log-line log-warn">⚠ ZOMATO buy target ₹185 not yet hit</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───── ADD AGENT ───── -->
+    <div class="add-card" onclick="openAgentMenu()">
+      <div class="add-plus">+</div>
+      <div class="add-label">Add Agent</div>
+      <div class="add-sublabel">Expand your ₹500 team</div>
+    </div>
+
+  </div>
+
+  <!-- TRANSACTION HISTORY -->
+  <div class="grid-label" style="margin-top:4px">
+    PINE LABS UAT TRANSACTIONS
+    <a href="https://dashboardv2.pluralonline.com/login" target="_blank" class="dash-link">View dashboard →</a>
+  </div>
+  <div class="txn-panel">
+    <div id="order-history">
+      <div style="font-size:10px;color:var(--sub);font-family:var(--mono);padding:6px 0">
+        No transactions yet — place a bet, grocery order, or investment above.
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="platform-footer">
+    <span class="pine-badge" style="font-size:9px">PINE LABS UAT</span>
+    POST https://pluraluat.v2.pinepg.in/api/pay/v1/orders · Bearer token auth · Real transactions
+  </footer>
+
+</div>
+
+<!-- ADD AGENT MODAL -->
+<div class="agent-menu" id="agent-menu">
+  <div class="menu-box">
+    <div class="menu-title">Add a new agent</div>
+    <div class="menu-option" onclick="addAgent('weather','🌦️','Weather Buy Agent','Auto-orders items based on weather conditions')">
+      <div class="menu-icon">🌦️</div>
+      <div><div class="menu-opt-name">Weather Buy Agent</div><div class="menu-opt-desc">Buys umbrellas/AC when weather triggers</div></div>
+    </div>
+    <div class="menu-option" onclick="addAgent('fuel','⛽','Fuel Price Agent','Tracks petrol/diesel prices + trip planning')">
+      <div class="menu-icon">⛽</div>
+      <div><div class="menu-opt-name">Fuel Price Agent</div><div class="menu-opt-desc">Monitors fuel + optimizes travel spend</div></div>
+    </div>
+    <div class="menu-option" onclick="addAgent('sub','📦','Subscription Manager','Auto-manages OTT & utility subscriptions')">
+      <div class="menu-icon">📦</div>
+      <div><div class="menu-opt-name">Subscription Manager</div><div class="menu-opt-desc">Renews or cancels on budget signals</div></div>
+    </div>
+    <div class="menu-option" onclick="addAgent('crypto','₿','Micro Crypto Agent','Rounds up spare change into BTC/ETH fractions')">
+      <div class="menu-icon">₿</div>
+      <div><div class="menu-opt-name">Micro Crypto Agent</div><div class="menu-opt-desc">Rounds up spends into micro crypto buys</div></div>
+    </div>
+    <button class="menu-close" onclick="closeAgentMenu()">Cancel</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
