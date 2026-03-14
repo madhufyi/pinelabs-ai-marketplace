@@ -160,15 +160,50 @@ function updateOrderStatus(orderId, newStatus) {
 function updateBudgetUI() {
   const grocAmt = state.groceryPaid ? 330 : 0;
   const spent   = state.betSpent + grocAmt + state.stockSpent;
-  const remain  = state.totalBudget - spent;
+  const remain  = Math.max(0, state.totalBudget - spent);   // never go negative
+  const pct     = Math.min(100, (spent / state.totalBudget) * 100);
 
   document.getElementById('remain').textContent         = remain;
-  document.getElementById('wallet-display').textContent = '₹' + remain;
-  document.getElementById('progress-fill').style.width  =
-    Math.min(100, (spent / state.totalBudget) * 100) + '%';
+  document.getElementById('wallet-display').textContent = remain > 0 ? '₹' + remain : '₹0';
+  document.getElementById('progress-fill').style.width  = pct + '%';
   document.getElementById('sp-bet').textContent   = state.betSpent;
   document.getElementById('sp-groc').textContent  = grocAmt;
   document.getElementById('sp-inv').textContent   = state.stockSpent;
+
+  // Visual warning when wallet is low / empty
+  const walletEl = document.getElementById('wallet-display');
+  const remainEl = document.getElementById('remain');
+  if (remain === 0) {
+    walletEl.style.color = 'var(--red)';
+    remainEl.style.color = 'var(--red)';
+  } else if (remain <= 100) {
+    walletEl.style.color = 'var(--amber)';
+    remainEl.style.color = 'var(--amber)';
+  } else {
+    walletEl.style.color = 'var(--text)';
+    remainEl.style.color = 'var(--text)';
+  }
+}
+
+/* Central budget guard — call before any spend action */
+function canSpend(amount, agentBudget, agentSpent, agentLabel) {
+  const grocAmt   = state.groceryPaid ? 330 : 0;
+  const totalSpent = state.betSpent + grocAmt + state.stockSpent;
+  const walletLeft = state.totalBudget - totalSpent;
+
+  if (walletLeft <= 0) {
+    showToast('Wallet empty — no balance remaining', 'err');
+    return false;
+  }
+  if (amount > walletLeft) {
+    showToast(`Only ₹${walletLeft} left in wallet`, 'err');
+    return false;
+  }
+  if (agentSpent + amount > agentBudget) {
+    showToast(`${agentLabel} budget of ₹${agentBudget} exhausted`, 'err');
+    return false;
+  }
+  return true;
 }
 
 /* ══════════════════════════════════════════
@@ -355,9 +390,9 @@ function selectBet(id) {
 async function placeBet() {
   const amt = parseInt(document.getElementById('bet-amount').value) || 20;
 
-  if (!state.selectedBet)          { log('bet-log', '⚠ Select a bet first', 'warn'); return; }
-  if (amt < 10 || amt > 100)       { log('bet-log', '⚠ Stake must be ₹10–₹100', 'warn'); return; }
-  if (state.betSpent + amt > 100)  { log('bet-log', '⚠ Bet budget ₹100 exhausted', 'err'); return; }
+  if (!state.selectedBet)    { log('bet-log', '⚠ Select a bet first', 'warn'); return; }
+  if (amt < 10 || amt > 100) { log('bet-log', '⚠ Stake must be ₹10–₹100', 'warn'); return; }
+  if (!canSpend(amt, 100, state.betSpent, 'Bet')) return;
 
   const betEl   = document.querySelector(`[data-id="${state.selectedBet}"] .bet-q`);
   const betLabel = betEl ? betEl.textContent : state.selectedBet;
@@ -439,12 +474,7 @@ function rotateBetQuestion(betId) {
 async function payGrocery() {
   if (state.groceryPaid) return;
 
-  const remain = state.totalBudget - state.betSpent - state.stockSpent;
-  if (remain < 330) {
-    log('groc-log', '⚠ Insufficient balance (need ₹330)', 'err');
-    showToast('Not enough balance for grocery payment', 'err');
-    return;
-  }
+  if (!canSpend(330, 330, state.groceryPaid ? 330 : 0, 'Grocery')) return;
 
   const btn    = document.getElementById('pay-btn');
   btn.textContent = 'Calling Pine Labs...';
@@ -552,10 +582,10 @@ function selectStock(id) {
 async function placeInvestment() {
   const amt = parseInt(document.getElementById('invest-amount').value) || 100;
 
-  if (!state.selectedStock)            { log('stock-log', '⚠ Select a stock first', 'warn'); return; }
-  if (amt < 50)                        { log('stock-log', '⚠ Minimum ₹50', 'warn'); return; }
-  if (amt > 200)                       { log('stock-log', '⚠ Maximum ₹200', 'warn'); return; }
-  if (state.stockSpent + amt > 200)    { log('stock-log', '⚠ Invest budget ₹200 exhausted', 'err'); return; }
+  if (!state.selectedStock) { log('stock-log', '⚠ Select a stock first', 'warn'); return; }
+  if (amt < 50)             { log('stock-log', '⚠ Minimum ₹50', 'warn'); return; }
+  if (amt > 200)            { log('stock-log', '⚠ Maximum ₹200', 'warn'); return; }
+  if (!canSpend(amt, 200, state.stockSpent, 'Invest')) return;
 
   const ticker   = document.querySelector(`[data-id="${state.selectedStock}"]`);
   const symbol   = ticker ? ticker.dataset.symbol : state.selectedStock;
