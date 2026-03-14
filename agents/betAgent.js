@@ -55,6 +55,9 @@ async function placeBet({ betId, betLabel, amount }) {
   });
 
   console.log(`[BetAgent] ✓ Order: ${order.order_id}`);
+  
+  const paymentRes = await pine.payOrder(order.order_id, amount * 100);
+  
   budget.spent += amount;
 
   placedBets.push({
@@ -63,18 +66,19 @@ async function placeBet({ betId, betLabel, amount }) {
     potentialWin: +(amount * bet.odds).toFixed(2),
     orderId:      order.order_id,
     merchantRef,
-    redirectUrl:  order.redirect_url,
+    redirectUrl:  paymentRes.challenge_url,
     status:       'PAYMENT_PENDING',
     placedAt:     new Date().toISOString(),
   });
 
   return {
-    ...order,
+    ...paymentRes,
     agent: 'bet', bet_id: betId, bet_label: betLabel,
     amount_inr: amount, odds: bet.odds,
     potential_win: +(amount * bet.odds).toFixed(2),
     merchant_ref: merchantRef,
     budget_remaining: budget.total - budget.spent,
+    redirect_url: paymentRes.challenge_url,
     dashboard_url: 'https://dashboardv2.pluralonline.com/login',
     test_card: '4111 1111 1111 1111 | 12/26 | 123',
   };

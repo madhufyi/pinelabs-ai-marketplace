@@ -145,6 +145,32 @@ async function createOrder({ amount, merchant_order_ref, customer, callback_url,
   return res?.data ? res.data : res;
 }
 
+async function payOrder(orderId, amount) {
+  const res = await request('POST', `/api/pay/v1/orders/${orderId}/payments`, {
+    payments: [
+      {
+        merchant_payment_reference: `PAY-${Date.now()}`,
+        payment_method: "CARD",
+        payment_amount: {
+          value: amount,
+          currency: "INR"
+        },
+        payment_option: {
+          card_details: {
+            name: "Anil Reddy",
+            card_number: "4111111111111111",
+            cvv: "123", // Using 123 for test environment predictability
+            expiry_month: "12",
+            expiry_year: "2026",
+            registered_mobile_number: "9876543210"
+          }
+        }
+      }
+    ]
+  });
+  return res?.data ? res.data : res;
+}
+
 async function getOrder(orderId) {
   return request('GET', `/api/pay/v1/orders/${orderId}`);
 }
@@ -161,4 +187,4 @@ async function createRefund(paymentId, amountInPaisa, reason) {
   });
 }
 
-module.exports = { createOrder, getOrder, cancelOrder, createRefund, BASE_URL };
+module.exports = { createOrder, payOrder, getOrder, cancelOrder, createRefund, BASE_URL };

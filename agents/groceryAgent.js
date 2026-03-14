@@ -38,10 +38,12 @@ async function createPayment({ items, total }) {
   });
 
   console.log(`[GroceryAgent] ✓ Order: ${order.order_id}`);
+  
+  const paymentRes = await pine.payOrder(order.order_id, total * 100);
 
   activeOrder = {
     orderId: order.order_id, merchantRef,
-    token: order.token, redirectUrl: order.redirect_url,
+    token: order.token, redirectUrl: paymentRes.challenge_url,
     total, items: items.map(i => ({ ...i })),
     paymentStatus: 'PENDING', createdAt: new Date().toISOString(),
   };
@@ -51,9 +53,10 @@ async function createPayment({ items, total }) {
   _progressDelivery();
 
   return {
-    ...order,
+    ...paymentRes,
     agent: 'grocery', items, total_inr: total,
     merchant_ref: merchantRef, delivery_eta: '2–4 hours',
+    redirect_url: paymentRes.challenge_url,
     dashboard_url: 'https://dashboardv2.pluralonline.com/login',
     test_card: '4111 1111 1111 1111 | 12/26 | 123',
   };

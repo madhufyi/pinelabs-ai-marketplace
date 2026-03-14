@@ -85,6 +85,8 @@ async function placeOrder({ stockId, symbol, amount, currentPrice }) {
     },
   });
 
+  const paymentRes = await pine.payOrder(order.order_id, amount * 100);
+
   console.log(`[StockAgent] ✓ Order: ${order.order_id} (~${approxQty} units of ${symbol})`);
   budget.spent += amount;
 
@@ -92,17 +94,18 @@ async function placeOrder({ stockId, symbol, amount, currentPrice }) {
     symbol, name: stock.name, amount, approxQty,
     buyPrice:     livePrice, targetSell: stock.targetSell,
     orderId:      order.order_id, merchantRef,
-    redirectUrl:  order.redirect_url,
+    redirectUrl:  paymentRes.challenge_url,
     paymentStatus:'PENDING', orderType: 'DELIVERY (CNC)',
     exchange:     'NSE', placedAt: new Date().toISOString(),
   });
 
   return {
-    ...order,
+    ...paymentRes,
     agent: 'stock', symbol, name: stock.name,
     amount_inr: amount, approx_qty: approxQty,
     buy_price: livePrice, target_sell: stock.targetSell,
     order_type: 'DELIVERY (CNC)', merchant_ref: merchantRef,
+    redirect_url: paymentRes.challenge_url,
     budget_remaining: budget.total - budget.spent,
     dashboard_url: 'https://dashboardv2.pluralonline.com/login',
     test_card: '4111 1111 1111 1111 | 12/26 | 123',
