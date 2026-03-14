@@ -172,7 +172,8 @@ async function payOrder(orderId, amount) {
 }
 
 async function getOrder(orderId) {
-  return request('GET', `/api/pay/v1/orders/${orderId}`);
+  const res = await request('GET', `/api/pay/v1/orders/${orderId}`);
+  return res?.data ? res.data : res;
 }
 
 async function cancelOrder(orderId) {

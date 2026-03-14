@@ -10,6 +10,7 @@ const http = require('http');
 const fs   = require('fs');
 const path = require('path');
 
+const pine         = require('./shared/pinelabs');
 const betAgent     = require('./agents/betAgent');
 const groceryAgent = require('./agents/groceryAgent');
 const stockAgent   = require('./agents/stockAgent');
@@ -137,6 +138,28 @@ async function router(req, res) {
     try {
       const orderId = url.split('/')[4];
       return json(res, await betAgent.getOrderStatus(orderId));
+    } catch (e) { return err(res, e.message, 500); }
+  }
+
+  if (url.startsWith('/api/order/') && method === 'GET') {
+    try {
+      const orderId = url.split('/')[3];
+      const order   = await pine.getOrder(orderId);
+      const ref     = (order?.merchant_order_reference || order?.merchantRef || '').toString().toUpperCase();
+      let agent      = 'unknown';
+
+      if (ref.startsWith('BET-')) {
+        agent = 'bet';
+        await betAgent.getOrderStatus(orderId);
+      } else if (ref.startsWith('GROC-')) {
+        agent = 'grocery';
+        await groceryAgent.getOrderStatus(orderId);
+      } else if (ref.startsWith('STK-')) {
+        agent = 'stock';
+        await stockAgent.getOrderStatus(orderId);
+      }
+
+      return json(res, { agent, order });
     } catch (e) { return err(res, e.message, 500); }
   }
 

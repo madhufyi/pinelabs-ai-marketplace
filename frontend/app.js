@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
    PAYMENT CALLBACK — runs on page load if
    Pine Labs redirected back to /?payment=...
 ══════════════════════════════════════════ */
-function checkPaymentReturn() {
+async function checkPaymentReturn() {
   const params   = new URLSearchParams(window.location.search);
   const payment  = params.get('payment');
   const orderId  = params.get('order');
@@ -52,6 +52,16 @@ function checkPaymentReturn() {
       `Payment ${payment.toUpperCase()} · Order: ${orderId.substring(0, 18)}...`,
       ok ? 'ok' : 'warn'
     );
+
+    // Try to refresh the order record from backend (updates agent state)
+    try {
+      const res = await fetch(`/api/order/${orderId}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.order) recordOrder({ ...data.order, agent: data.agent });
+      }
+    } catch (_) { /* ignore */ }
+
     // Clean URL
     window.history.replaceState({}, '', '/');
   }

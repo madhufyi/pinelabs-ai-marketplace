@@ -90,9 +90,13 @@ function getBudget()      { return { ...budget, remaining: budget.total - budget
 
 async function getOrderStatus(orderId) {
   const data   = await pine.getOrder(orderId);
+  const order  = data?.data ? data.data : data;
   const record = placedBets.find(b => b.orderId === orderId);
-  if (record && data.status) { record.status = data.status; record.updatedAt = new Date().toISOString(); }
-  return data;
+  if (record && order?.status) {
+    record.status    = order.status;
+    record.updatedAt = new Date().toISOString();
+  }
+  return order;
 }
 
 function refreshBets() {

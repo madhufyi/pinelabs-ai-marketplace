@@ -63,9 +63,10 @@ async function createPayment({ items, total }) {
 }
 
 async function getOrderStatus(orderId) {
-  const data = await pine.getOrder(orderId);
-  if (activeOrder?.orderId === orderId && data.status) activeOrder.paymentStatus = data.status;
-  return { ...data, delivery_items: getAllDeliveryStatus() };
+  const data  = await pine.getOrder(orderId);
+  const order = data?.data ? data.data : data;
+  if (activeOrder?.orderId === orderId && order?.status) activeOrder.paymentStatus = order.status;
+  return { ...order, delivery_items: getAllDeliveryStatus() };
 }
 
 function updateDeliveryStatus(itemId, status) {

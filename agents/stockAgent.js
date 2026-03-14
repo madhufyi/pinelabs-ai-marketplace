@@ -114,9 +114,10 @@ async function placeOrder({ stockId, symbol, amount, currentPrice }) {
 
 async function getOrderStatus(orderId) {
   const data = await pine.getOrder(orderId);
+  const order = data?.data ? data.data : data;
   const inv  = portfolio.find(i => i.orderId === orderId);
-  if (inv && data.status) { inv.paymentStatus = data.status; inv.updatedAt = new Date().toISOString(); }
-  return data;
+  if (inv && order?.status) { inv.paymentStatus = order.status; inv.updatedAt = new Date().toISOString(); }
+  return order;
 }
 
 function addToWatchlist({ symbol, name, sector, price, targetBuy, targetSell }) {
